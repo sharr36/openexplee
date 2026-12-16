@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · OpenExplee</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: #020617; color: #e2e8f0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    form { width: 100%; max-width: 360px; margin: 16px; padding: 28px; background: #0f172a;
+      border: 1px solid #1e293b; border-radius: 16px; }
+    h1 { margin: 0 0 4px; font-size: 20px; }
+    p.sub { margin: 0 0 20px; font-size: 13px; color: #94a3b8; }
+    label { display: block; margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: #94a3b8; }
+    input { width: 100%; padding: 10px 12px; font-size: 14px; color: #fff; background: #020617;
+      border: 1px solid #334155; border-radius: 10px; }
+    input:focus { outline: 2px solid #6366f1; outline-offset: 1px; }
+    button { width: 100%; margin-top: 20px; padding: 11px; font-size: 14px; font-weight: 600; color: #fff;
+      background: #4f46e5; border: 0; border-radius: 10px; cursor: pointer; }
+    button:hover { background: #6366f1; }
+    button:disabled { opacity: .6; cursor: default; }
+    #error { min-height: 18px; margin-top: 14px; font-size: 13px; color: #fda4af; }
+  </style>
+</head>
+<body>
+  <form id="login-form">
+    <h1>OpenExplee</h1>
+    <p class="sub">Sign in to continue.</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" required autofocus>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button id="submit" type="submit">Sign in</button>
+    <div id="error" role="alert"></div>
+  </form>
+  <script>
+    document.getElementById('login-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = document.getElementById('submit');
+      const error = document.getElementById('error');
+      error.textContent = '';
+      button.disabled = true;
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('email').value,
+            password: document.getElementById('password').value
+          })
+        });
+        if (res.ok) { window.location.href = '/'; return; }
+        const data = await res.json().catch(() => ({}));
+        error.textContent = typeof data.detail === 'string' ? data.detail : 'Sign-in failed.';
+      } catch (e) {
+        error.textContent = 'Could not reach the server.';
+      }
+      button.disabled = false;
+    });
+  </script>
+</body>
+</html>

@@ -180,6 +180,7 @@ async def check_handle_inbound(start, iso_local):
     await conn.commit()
     await conn.close()
     old = (settings.auto_reply_enabled, settings.max_auto_replies_per_lead)
+    settings.auto_reply_enabled = True  # off by default; these cases test the automatic path
 
     async def case(n, sent=0, prior=None, suppress=None):
         conn = await get_db_connection()
@@ -241,5 +242,5 @@ async def check_handle_inbound(start, iso_local):
 
 
 if __name__ == "__main__":
-    assert settings.booking_url == LINK
+    settings.booking_url = LINK  # the app books only for the link in settings
     asyncio.run(run())

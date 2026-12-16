@@ -15,7 +15,7 @@ def test_judge():
 def test_assess(monkeypatch=None):
     async def scrape(url, max_depth=0): return {"content_summary": PAGE}
     answers = [None, {"fits": True, "score": 9, "reason": "r", "evidence_quote": "schedule night-shift nurses"}]
-    async def llm(prompt): return answers.pop(0)
+    async def llm(prompt, **kw): return answers.pop(0)
     fit.scrape_company_website, fit.call_llm_json = scrape, llm
     assert asyncio.run(fit.assess_fit("a.com", "A", "CEO", "icp", "offer")) is None   # model down: retry, not reject
     assert asyncio.run(fit.assess_fit("a.com", "A", "CEO", "icp", "offer"))["fits"]

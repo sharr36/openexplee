@@ -130,36 +130,84 @@ async def _call_gemini(prompt: str, api_key: str) -> Optional[str]:
     return None
 
 
-async def _call_anthropic(prompt: str, api_key: str) -> Optional[str]:
-    async with httpx.AsyncClient(timeout=25.0) as client:
-        resp = await client.post(
-            "https://api.anthropic.com/v1/messages",
-            headers={
-                "x-api-key": api_key,
-                "anthropic-version": "2023-06-01",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": "claude-3-5-haiku-latest",
-                "max_tokens": 1024,
-                "messages": [{"role": "user", "content": prompt}],
-            },
-        )
-        if resp.status_code == 200:
-            return resp.json()["content"][0]["text"]
-    return None
+# Which size of Claude model each task gets. LLM_TASK_TIERS overrides single entries.
+TASK_TIERS = {
+    "search_queries": "small",   # 4 short web searches from the ICP text
+    "target_check": "small",     # yes/no per crawled site
+    "people": "small",           # names and titles from page text
+    "product_analysis": "mid",   # reads the sender's own site, once per campaign
+    "domain_suggest": "mid",     # company names from model memory
+    "fit": "mid",                # 0-10 score with a quote from the page
+    "email": "mid",              # the cold email itself
+    "reply": "large",            # reads a prospect's reply
+}
+_TIER_EFFORT = {"small": "low", "mid": "medium", "large": "high"}
+# Models with a server-side fallback for a safety decline. Haiku has none.
+_FALLBACK_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5")
 
 
-async def call_llm_json(prompt: str, provider: Optional[str] = None, api_key: Optional[str] = None) -> Optional[Any]:
+def tier_for(task: Optional[str]) -> str:
+    tiers = dict(TASK_TIERS)
+    for pair in settings.llm_task_tiers.split(","):
+        name, _, tier = pair.partition("=")
+        if name.strip() and tier.strip() in _TIER_EFFORT:
+            tiers[name.strip()] = tier.strip()
+    return tiers.get(task or "", "mid")
+
+
+def anthropic_model_for(task: Optional[str]) -> str:
+    return getattr(settings, f"anthropic_model_{tier_for(task)}")
+
+
+async def _call_anthropic(prompt: str, api_key: str, task: Optional[str] = None) -> Optional[str]:
+    import anthropic
+
+    model = anthropic_model_for(task)
+    request: Dict[str, Any] = {
+        "model": model,
+        # These models think before they answer, and thinking counts toward this limit.
+        "max_tokens": 16000,
+        "output_config": {"effort": _TIER_EFFORT[tier_for(task)]},
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    async with anthropic.AsyncAnthropic(api_key=api_key, timeout=120.0) as client:
+        try:
+            if model in _FALLBACK_MODELS:
+                response = await client.beta.messages.create(
+                    betas=["server-side-fallback-2026-07-01"], fallbacks="default", **request)
+            else:
+                response = await client.messages.create(**request)
+        except anthropic.AuthenticationError:
+            print("[LLM:anthropic] the API key was refused")
+            return None
+        except anthropic.RateLimitError:
+            print(f"[LLM:anthropic] rate limited on {model} after retries")
+            return None
+        except anthropic.APIStatusError as exc:
+            print(f"[LLM:anthropic] {model} answered {exc.status_code}: {exc.message}")
+            return None
+        except anthropic.APIConnectionError as exc:
+            print(f"[LLM:anthropic] could not reach the API: {exc!r}")
+            return None
+    if response.stop_reason in ("refusal", "max_tokens"):
+        print(f"[LLM:anthropic] {model} stopped with {response.stop_reason} on task {task or 'unnamed'}")
+        return None
+    return "".join(block.text for block in response.content if block.type == "text") or None
+
+
+async def call_llm_json(
+    prompt: str, provider: Optional[str] = None, api_key: Optional[str] = None, task: Optional[str] = None,
+) -> Optional[Any]:
     """
     Unified LLM JSON router supporting Claude Code subscription (`claude_cli`),
     Thor GPU Ollama (`thor_ollama`), local Ollama, Gemini, OpenAI, Anthropic, and Groq.
-    Automatically falls back across available zero-cost providers if primary fails.
+    When the chosen provider fails, it tries the providers named in LLM_FALLBACKS, in order.
+    `task` picks the Claude model size for the Anthropic provider (see TASK_TIERS).
     """
     chosen = provider or settings.default_llm_provider
     attempts = [chosen]
-    for fallback in ("claude_cli", "thor_ollama", "ollama"):
-        if fallback not in attempts:
+    for fallback in (f.strip() for f in settings.llm_fallbacks.split(",")):
+        if fallback and fallback not in attempts:
             attempts.append(fallback)
 
     for prov in attempts:
@@ -187,7 +235,7 @@ async def call_llm_json(prompt: str, provider: Optional[str] = None, api_key: Op
                     "https://api.groq.com/openai", "llama-3.3-70b-versatile", prompt, api_key or settings.groq_api_key, json_mode=True
                 )
             elif prov == "anthropic" and (api_key or settings.anthropic_api_key):
-                raw_text = await _call_anthropic(prompt, api_key or settings.anthropic_api_key or "")
+                raw_text = await _call_anthropic(prompt, api_key or settings.anthropic_api_key or "", task)
 
             if raw_text:
                 return _extract_json_blob(raw_text)

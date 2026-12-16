@@ -30,7 +30,7 @@ async def generate_cold_email(
     job_title: str,
     company_summary: str,
     value_proposition: str,
-    sender_name: str = "Vikash",
+    sender_name: Optional[str] = None,
     provider: Optional[str] = None,
     api_key: Optional[str] = None,
     booking_url: Optional[str] = None,
@@ -40,6 +40,7 @@ async def generate_cold_email(
     using Claude Code subscription, Thor Ollama, or configured cloud APIs.
     """
     contact_first = greeting_name(contact_name)
+    sender_name = sender_name or settings.sender_name
     # A campaign's own link wins; an empty string means this campaign sends no link.
     link = settings.booking_url if booking_url is None else booking_url
     booking_line = f"Booking link to include cleanly as a low-friction CTA: {link}" if link else ""
@@ -75,7 +76,7 @@ Respond strictly in valid JSON with two fields:
 {{"subject": "...", "body": "..."}}
 """
 
-    parsed = await call_llm_json(prompt, provider=provider, api_key=api_key)
+    parsed = await call_llm_json(prompt, provider=provider, api_key=api_key, task="email")
     if isinstance(parsed, dict) and parsed.get("subject") and parsed.get("body"):
         return {"subject": str(parsed["subject"]), "body": str(parsed["body"])}
 

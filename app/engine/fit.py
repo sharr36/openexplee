@@ -49,7 +49,7 @@ Score 0-10: does this company clearly have the problem our offer solves, or the 
 Be strict: a generic company that merely could use anything scores 3 or less.
 Answer in JSON only: {{"fits": true|false, "score": 0-10, "reason": "one plain sentence, about them",
 "evidence_quote": "an exact phrase of at most 25 words copied from the page text that proves the reason"}}"""
-    answer = await call_llm_json(prompt)
+    answer = await call_llm_json(prompt, task="fit")
     if answer is None:
         return None
     verdict = judge(answer, text)

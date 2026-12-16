@@ -56,7 +56,7 @@ async def launch_autopilot(req: AutopilotRequest, background_tasks: BackgroundTa
     value_prop = analysis.get("value_proposition") or f"Solutions by {req.url}"
     product_name = analysis.get("product_name", req.url)
     host = (urlparse(req.url).netloc or "").replace("www.", "").strip()
-    workspace = "FindMyFuture" if "findmyfuture" in host.lower() else ("Viktron.ai" if "viktron" in host.lower() else (host or product_name.split("|")[0].strip()[:40] or "Default"))
+    workspace = host or product_name.split("|")[0].strip()[:40] or settings.default_workspace
     icps = (analysis.get("target_icps") or [])[: max(1, min(req.max_campaigns, 6))]
 
     created = []
@@ -102,7 +102,7 @@ class CampaignCreate(BaseModel):
     icp_prompt: str
     target_industry: Optional[str] = "B2B SaaS"
     value_proposition: str
-    workspace: Optional[str] = "Viktron.ai"
+    workspace: Optional[str] = None
     auto_send: bool = False
 
 
@@ -260,7 +260,7 @@ async def create_campaign(req: CampaignCreate, background_tasks: BackgroundTasks
     cursor = await conn.execute("""
         INSERT INTO campaigns (name, icp_prompt, target_industry, value_proposition, workspace, status, auto_send)
         VALUES (?, ?, ?, ?, ?, 'draft', ?)
-    """, (req.name, req.icp_prompt, req.target_industry, req.value_proposition, req.workspace or "Viktron.ai",
+    """, (req.name, req.icp_prompt, req.target_industry, req.value_proposition, req.workspace or settings.default_workspace,
           int(req.auto_send)))
     campaign_id = cursor.lastrowid
     await conn.commit()

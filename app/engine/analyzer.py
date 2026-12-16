@@ -37,7 +37,7 @@ Extract and generate the following in valid JSON format:
 Return strictly valid JSON with keys: "product_name", "value_proposition", "key_features", "target_icps".
 """
 
-    parsed = await call_llm_json(prompt)
+    parsed = await call_llm_json(prompt, task="product_analysis")
     if isinstance(parsed, dict) and parsed.get("target_icps"):
         parsed["crawled_subpages"] = intel.get("subpages", [])
         return parsed

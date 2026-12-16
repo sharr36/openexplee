@@ -160,7 +160,7 @@ OUR EMAIL: {(lead.get('personalized_body') or '')[:1200]}
 <prospect_reply>
 {text[:2000]}
 </prospect_reply>"""
-    result = await call_llm_json(prompt)
+    result = await call_llm_json(prompt, task="reply")
     if not isinstance(result, dict):
         return {"intent": "other", "reply": ""}
     intent = str(result.get("intent", "other")).strip().lower()

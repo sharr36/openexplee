@@ -15,7 +15,7 @@ class ManualReplyRequest(BaseModel):
     lead_id: int
     body: str
     subject: Optional[str] = None
-    cc_email: Optional[str] = "vikash@viktron.ai"
+    cc_email: Optional[str] = None
 
 
 class UpdateThreadTagRequest(BaseModel):
@@ -26,7 +26,12 @@ class DecisionActionRequest(BaseModel):
     lead_id: int
     action: str  # 'send_now', 'monday', 'not_needed'
     custom_reply: Optional[str] = None
-    cc_email: Optional[str] = "vikash@viktron.ai"
+    cc_email: Optional[str] = None
+
+
+def _signer(row: dict) -> str:
+    """The name under a suggested reply: the campaign's sender, else the SENDER_NAME setting."""
+    return (row.get("sender_name") or settings.sender_name or "").strip()
 
 
 @router.get("/decisions")
@@ -39,7 +44,7 @@ async def get_pending_decisions():
     try:
         # Find leads that replied OR went quiet for >= 3 days after an outreach send
         query = """
-            SELECT l.*, c.name as campaign_name, c.value_proposition, c.booking_url,
+            SELECT l.*, c.name as campaign_name, c.value_proposition, c.booking_url, c.sender_name,
                    CAST(ROUND(julianday('now') - julianday(COALESCE(l.sent_at, l.created_at))) AS INTEGER) as days_quiet
             FROM leads l
             JOIN campaigns c ON l.campaign_id = c.id
@@ -71,16 +76,14 @@ async def get_pending_decisions():
                 suggested_reply = (
                     f"Hi {first_name},\n\n"
                     f"Thanks for the reply.\n\n{slot_line}"
-                    "Best,\n"
-                    "Vikash"
+                    f"Best,\n{_signer(d)}"
                 )
             else:
                 suggested_reply = (
                     f"Hi {first_name},\n\n"
                     f"I am sending this once more in case my first note went to the wrong person. "
                     f"If someone else handles this, tell me and I will write to them.\n\n{slot_line}"
-                    "Best,\n"
-                    "Vikash"
+                    f"Best,\n{_signer(d)}"
                 )
 
             decisions.append({
@@ -109,7 +112,7 @@ async def act_on_decision(req: DecisionActionRequest):
     conn = await get_db_connection()
     try:
         cur = await conn.execute(
-            "SELECT l.*, c.booking_url FROM leads l LEFT JOIN campaigns c ON c.id = l.campaign_id WHERE l.id = ?",
+            "SELECT l.*, c.booking_url, c.sender_name FROM leads l LEFT JOIN campaigns c ON c.id = l.campaign_id WHERE l.id = ?",
             (req.lead_id,))
         row = await cur.fetchone()
         if not row:
@@ -129,7 +132,7 @@ async def act_on_decision(req: DecisionActionRequest):
                 f"Hi {lead.get('first_name') or 'there'},\n\n"
                 f"Following up on my previous note.\n\n"
                 + (f"Easiest is to grab 15 minutes here:\n{booking_link(lead)}\n\n" if booking_link(lead) else "") +
-                "Best,\nVikash"
+                f"Best,\n{_signer(lead)}"
             )
             subject = f"Re: {lead.get('personalized_subject') or 'quick question'}"
 
@@ -181,7 +184,7 @@ async def list_mailbox_threads(folder: str = "all", search: Optional[str] = None
     conn = await get_db_connection()
     try:
         query = """
-            SELECT l.*, c.name as campaign_name, c.value_proposition, COALESCE(c.workspace, 'Viktron.ai') as workspace
+            SELECT l.*, c.name as campaign_name, c.value_proposition, COALESCE(c.workspace, 'Default') as workspace
             FROM leads l
             JOIN campaigns c ON l.campaign_id = c.id
             WHERE l.status IN ('sent', 'replied', 'auto_replied', 'opted_out')
@@ -193,11 +196,8 @@ async def list_mailbox_threads(folder: str = "all", search: Optional[str] = None
             query += " AND l.status = 'replied'"
 
         if workspace and workspace != "all":
-            if workspace.lower() == "findmyfuture":
-                query += " AND (LOWER(c.workspace) = 'findmyfuture' OR c.name LIKE '%FindMyFuture%')"
-            else:
-                query += " AND (LOWER(c.workspace) = LOWER(?) AND c.name NOT LIKE '%FindMyFuture%')"
-                params.append(workspace)
+            query += " AND LOWER(c.workspace) = LOWER(?)"
+            params.append(workspace)
 
         if search:
             query += " AND (l.contact_name LIKE ? OR l.company_name LIKE ? OR l.email LIKE ?)"
@@ -221,8 +221,8 @@ async def list_mailbox_threads(folder: str = "all", search: Optional[str] = None
                 "status": d.get("status"),
                 "is_hot_lead": bool(d.get("is_hot_lead")),
                 "campaign_name": d.get("campaign_name"),
-                "workspace": d.get("workspace") or ("FindMyFuture" if "findmyfuture" in (d.get("campaign_name") or "").lower() else "Viktron.ai"),
-                "sent_from_inbox": d.get("sent_from_inbox") or "outreach@getagentirl.online",
+                "workspace": d.get("workspace") or settings.default_workspace,
+                "sent_from_inbox": d.get("sent_from_inbox") or "",
                 "sent_at": d.get("sent_at") or d.get("created_at"),
                 "subject": d.get("personalized_subject") or "Outreach Inquiry",
                 "snippet": (d.get("personalized_body") or "")[:120].replace("\n", " "),
@@ -242,7 +242,7 @@ async def get_thread_detail(lead_id: int):
     conn = await get_db_connection()
     try:
         cur = await conn.execute("""
-            SELECT l.*, c.name as campaign_name, c.value_proposition, c.reply_to_email, c.cc_email
+            SELECT l.*, c.name as campaign_name, c.value_proposition, c.reply_to_email, c.cc_email, c.sender_name
             FROM leads l
             JOIN campaigns c ON l.campaign_id = c.id
             WHERE l.id = ?
@@ -252,7 +252,7 @@ async def get_thread_detail(lead_id: int):
             raise HTTPException(status_code=404, detail="Thread not found")
         lead = dict(row)
 
-        booking_url = settings.booking_url or "https://cal.viktron.ai/vikash/15min"
+        booking_url = settings.booking_url
 
         # Generate intelligent contextual nudge copy (Explee-style "Nudge Tyler?")
         first_name = greeting_name(lead.get("first_name") or lead.get("contact_name"))
@@ -260,11 +260,10 @@ async def get_thread_detail(lead_id: int):
             f"Hi {first_name},\n\n"
             f"Sounds good. Easiest is to grab a quick 15-minute slot that suits you here:\n"
             f"{booking_url}\n\n"
-            "Looking forward to speaking,\n"
-            "Alex | AgentIRL"
+            f"Looking forward to speaking,\n{_signer(lead)}"
         )
 
-        our_address = lead.get("sent_from_inbox") or "outreach@getagentirl.online"
+        our_address = lead.get("sent_from_inbox") or ""
         cur = await conn.execute(
             "SELECT * FROM messages WHERE lead_id = ? ORDER BY created_at ASC, id ASC", (lead_id,)
         )
@@ -305,7 +304,7 @@ async def get_thread_detail(lead_id: int):
 async def send_manual_reply(req: ManualReplyRequest):
     """
     Sends a custom response or follow-up email directly to the prospect via VPS Relay,
-    automatically CCing vikash@viktron.ai and setting Reply-To: vikash@viktron.ai.
+    with the CC and Reply-To that the sending inbox has set.
     """
     conn = await get_db_connection()
     try:

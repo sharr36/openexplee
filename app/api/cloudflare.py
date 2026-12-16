@@ -44,8 +44,8 @@ class CloudflareSetupRequest(BaseModel):
     api_token: str
     zone_id: str
     domain_name: str
-    forward_to_email: Optional[str] = "vikash@viktron.ai"
-    redirect_target_url: Optional[str] = "https://viktron.ai"
+    forward_to_email: str
+    redirect_target_url: str
 
 
 @router.post("/zones")
@@ -62,8 +62,8 @@ async def setup_domain(req: CloudflareSetupRequest):
         api_token=req.api_token,
         zone_id=req.zone_id,
         domain_name=req.domain_name,
-        forward_to_email=req.forward_to_email or "vikash@viktron.ai",
-        redirect_target_url=req.redirect_target_url or "https://viktron.ai"
+        forward_to_email=req.forward_to_email,
+        redirect_target_url=req.redirect_target_url
     )
     return result
 

@@ -16,6 +16,9 @@ from app.engine.copywriter import generate_cold_email
 
 async def run_checks():
     await init_db()
+    # These two have no default. A deployment sets its own.
+    settings.protected_primary_domains = "viktron.ai"
+    settings.booking_url = "https://cal.viktron.ai/vikash/15min"
 
     # 1. Settings persistence across restarts
     await update_settings(SettingsUpdate(default_llm_provider="anthropic", anthropic_api_key="sk-ant-test123456"))

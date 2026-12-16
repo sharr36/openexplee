@@ -13,7 +13,7 @@ class Settings(BaseSettings):
 
     # LLM Settings (Defaults to Thor GPU Ollama + fallback to Claude CLI)
     default_llm_provider: str = Field(
-        default="thor_ollama",
+        default="anthropic",
         description="thor_ollama | claude_cli | gemini | openai | anthropic | groq | ollama",
     )
     default_llm_model: str = "gemini-2.5-flash"
@@ -21,6 +21,15 @@ class Settings(BaseSettings):
     openai_api_key: Optional[str] = None
     anthropic_api_key: Optional[str] = None
     groq_api_key: Optional[str] = None
+    # Claude model per task size. app/engine/llm.py TASK_TIERS says which task is which size.
+    anthropic_model_small: str = "claude-haiku-5-5"
+    anthropic_model_mid: str = "claude-sonnet-5-5"
+    anthropic_model_large: str = "claude-opus-5-5"
+    # Overrides for single tasks, for example "email=large,reply=mid".
+    llm_task_tiers: str = ""
+    # Providers tried, in order, when the chosen one fails, for example "claude_cli,thor_ollama,ollama".
+    # Empty: a failed call fails at once and does not wait on a server that is not there.
+    llm_fallbacks: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = ""
     agent_reach_bin: str = ""  # path of the agent-reach command; empty turns it off  # the "ollama" fallback runs only when a model is named
@@ -36,7 +45,7 @@ class Settings(BaseSettings):
     obscura_cdp_url: str = "http://127.0.0.1:9222"
 
     # Booking Link (Self-Hosted Cal.com on VPS)
-    booking_url: str = "https://cal.viktron.ai/vikash/15min"
+    booking_url: str = ""
     # Event type 1 on that instance. Booking by the app works only for booking_url.
     booking_event_type_id: int = 1
     booking_length_minutes: int = 15
@@ -46,7 +55,7 @@ class Settings(BaseSettings):
     serper_api_key: Optional[str] = None
 
     # Sending & Deliverability Safeguards
-    protected_primary_domains: str = "viktron.ai"
+    protected_primary_domains: str = ""
     max_daily_sends_per_inbox: int = 35
     min_delay_seconds: int = 120
     max_delay_seconds: int = 300
@@ -71,9 +80,21 @@ class Settings(BaseSettings):
     imap_port: int = 993
     imap_user: str = Field(default="", validation_alias=AliasChoices("imap_user", "smtp_user"))
     imap_password: str = Field(default="", validation_alias=AliasChoices("imap_password", "smtp_pass"))
-    auto_reply_enabled: bool = True
+    # Off: a reply is classified and waits in the mailbox for a person to answer.
+    auto_reply_enabled: bool = False
     max_auto_replies_per_lead: int = 2
     inbound_webhook_token: str = ""
+
+    # Name that signs replies and emails when a campaign has no sender name of its own.
+    sender_name: str = ""
+    default_workspace: str = "Default"
+
+    # Sign-in. The first account is made on start from these two, when no account exists yet.
+    admin_email: str = ""
+    admin_password: str = ""
+    session_days: int = 14
+    # /api/cli runs shell commands and installs tools on the server. Off unless turned on here.
+    cli_hub_enabled: bool = False
 
     warmup_enabled: bool = True
     warmup_daily_target: int = 15

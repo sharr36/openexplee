@@ -45,7 +45,7 @@ async def _extract_people_with_llm(domain: str, text: str, job_titles: Optional[
             'Return ONLY a valid JSON array of objects: [{"first_name": "...", "last_name": "...", "job_title": "..."}]. '
             "Return [] if no real human names are present."
         )
-        parsed = await call_llm_json(prompt)
+        parsed = await call_llm_json(prompt, task="people")
         if isinstance(parsed, list):
             # The model sometimes answers "Unknown Unknown" or "Not Present". Keep only names the page shows.
             page = text.lower()
@@ -311,7 +311,8 @@ async def _search_queries_for_icp(icp_prompt: str) -> List[str]:
         "Write 4 short web search queries (3 to 7 words each) that return the homepages of companies "
         f"matching this target customer description:\n{icp_prompt}\n\n"
         "Each query names one kind of company or product, not people and not the word 'companies'. "
-        'Return ONLY a JSON array of strings, for example ["ai code review tool startup"].'
+        'Return ONLY a JSON array of strings, for example ["ai code review tool startup"].',
+        task="search_queries",
     )
     queries = [q.strip() for q in parsed if isinstance(q, str) and q.strip()][:4] if isinstance(parsed, list) else []
     # No LLM answer: the first words of the ICP still beat the whole paragraph.
@@ -384,7 +385,7 @@ async def _suggest_domains_via_llm(icp_prompt: str, count: int = 8) -> List[Dict
     )
     clean = []
     try:
-        parsed = await call_llm_json(prompt)
+        parsed = await call_llm_json(prompt, task="domain_suggest")
         if isinstance(parsed, list):
             for item in parsed:
                 if isinstance(item, dict):
@@ -427,7 +428,8 @@ async def _is_target_company(icp_prompt: str, name: str, domain: str, page_text:
         "Could the company that owns this website be a customer matching the description? Answer true when unsure. "
         "Answer false only when the text clearly shows a directory or listing site, a news or blog site, "
         "a tutorial site, a job board, a parked or for-sale domain, or a company far larger than the description.\n"
-        'Return ONLY valid JSON: {"fit": true or false, "reason": "..."}'
+        'Return ONLY valid JSON: {"fit": true or false, "reason": "..."}',
+        task="target_check",
     )
     if isinstance(parsed, dict) and parsed.get("fit") is False:
         print(f"[Discovery] Skipped {domain}: {parsed.get('reason', 'not a target company')}")
