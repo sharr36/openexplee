@@ -139,7 +139,7 @@ TASK_TIERS = {
     "domain_suggest": "mid",     # company names from model memory
     "fit": "mid",                # 0-10 score with a quote from the page
     "email": "mid",              # the cold email itself
-    "reply": "large",            # reads a prospect's reply
+    "reply": "mid",              # classifies a prospect's reply; the answer text is fixed
 }
 _TIER_EFFORT = {"small": "low", "mid": "medium", "large": "high"}
 # Models with a server-side fallback for a safety decline. Haiku has none.

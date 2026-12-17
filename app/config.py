@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     anthropic_model_small: str = "claude-haiku-5-5"
     anthropic_model_mid: str = "claude-sonnet-5-5"
     anthropic_model_large: str = "claude-opus-5-5"
-    # Overrides for single tasks, for example "email=large,reply=mid".
+    # Overrides for single tasks, for example "email=large,reply=small".
     llm_task_tiers: str = ""
     # Providers tried, in order, when the chosen one fails, for example "claude_cli,thor_ollama,ollama".
     # Empty: a failed call fails at once and does not wait on a server that is not there.

@@ -11,12 +11,12 @@ def test_task_tiers():
     settings.llm_task_tiers = ""
     assert llm.anthropic_model_for("people") == settings.anthropic_model_small
     assert llm.anthropic_model_for("email") == settings.anthropic_model_mid
-    assert llm.anthropic_model_for("reply") == settings.anthropic_model_large
+    assert llm.anthropic_model_for("reply") == settings.anthropic_model_mid
     assert llm.anthropic_model_for(None) == settings.anthropic_model_mid
-    settings.llm_task_tiers = "email=large, reply=mid, people=huge"
+    settings.llm_task_tiers = "email=large, reply=small, people=huge"
     try:
         assert llm.anthropic_model_for("email") == settings.anthropic_model_large
-        assert llm.anthropic_model_for("reply") == settings.anthropic_model_mid
+        assert llm.anthropic_model_for("reply") == settings.anthropic_model_small
         assert llm.anthropic_model_for("people") == settings.anthropic_model_small  # unknown size is ignored
     finally:
         settings.llm_task_tiers = ""
@@ -61,7 +61,7 @@ def test_anthropic_requests():
 
             assert asyncio.run(llm.call_llm_json("x", task="reply")) == [{"a": 1}]
             sent = beta.await_args.kwargs
-            assert sent["model"] == "claude-opus-5-5" and sent["fallbacks"] == "default"
+            assert sent["model"] == "claude-sonnet-5-5" and sent["fallbacks"] == "default"
             assert sent["betas"] == ["server-side-fallback-2026-07-01"]
 
             beta.return_value = _reply("", stop_reason="refusal")
